@@ -2,7 +2,10 @@ use std::mem::MaybeUninit;
 
 use ukiyo_image::{Dtype, Error, Image, ImageData, ImageView, Layout, Sample};
 
-use super::{Flip, build_output, copy_row, pixel_bytes, reverse_row};
+use rayon::iter::{IndexedParallelIterator, ParallelIterator};
+use rayon::slice::ParallelSliceMut;
+
+use super::{Flip, build_output, copy_row, pixel_bytes, reverse_row_selector, should_parallel};
 
 pub(super) fn flip(view: &ImageView<'_>, flip: Flip) -> Result<Image, Error> {
     match view.dtype() {
@@ -35,15 +38,30 @@ fn apply_plane(source_layout: Layout, source: &[u8], destination: &mut [MaybeUni
     let destination_row_bytes = destination_layout.row_bytes();
     match flip {
         Flip::Horizontal => {
-            for (y, destination_row) in destination.chunks_mut(destination_row_bytes).enumerate() {
-                let start = y * source_stride;
-                reverse_row(&source[start..start + source_row_bytes], destination_row, width, pixel);
+            let reverse = reverse_row_selector(pixel);
+            if should_parallel(destination.len()) {
+                destination.par_chunks_mut(destination_row_bytes).enumerate().for_each(|(y, destination_row)| {
+                    let start = y * source_stride;
+                    reverse(&source[start..start + source_row_bytes], destination_row, width, pixel);
+                });
+            } else {
+                for (y, destination_row) in destination.chunks_mut(destination_row_bytes).enumerate() {
+                    let start = y * source_stride;
+                    reverse(&source[start..start + source_row_bytes], destination_row, width, pixel);
+                }
             }
         }
         Flip::Vertical => {
-            for (y, destination_row) in destination.chunks_mut(destination_row_bytes).enumerate() {
-                let start = (height - 1 - y) * source_stride;
-                copy_row(&source[start..start + source_row_bytes], destination_row);
+            if should_parallel(destination.len()) {
+                destination.par_chunks_mut(destination_row_bytes).enumerate().for_each(|(y, destination_row)| {
+                    let start = (height - 1 - y) * source_stride;
+                    copy_row(&source[start..start + source_row_bytes], destination_row);
+                });
+            } else {
+                for (y, destination_row) in destination.chunks_mut(destination_row_bytes).enumerate() {
+                    let start = (height - 1 - y) * source_stride;
+                    copy_row(&source[start..start + source_row_bytes], destination_row);
+                }
             }
         }
     }

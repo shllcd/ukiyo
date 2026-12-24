@@ -9,6 +9,10 @@ use super::image::{Image, ImageData, ImageView};
 use super::layout::{Layout, Layouts};
 use super::plane::PlaneRef;
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+mod avx2;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+mod avx512;
 #[cfg(target_arch = "aarch64")]
 mod neon;
 mod scalar;
@@ -53,7 +57,28 @@ unsafe fn decode_u8(src: *const u8, dst: *mut f32, len: usize) {
             unsafe { scalar::u8_to_f32(src.add(start), dst.add(start), len - start) };
         }
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if avx512::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX-512 is available.
+            let start = avx512::decode_u8_avx512(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::u8_to_f32(src.add(start), dst.add(start), len - start) };
+            }
+        } else if avx2::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX2 is available.
+            let start = avx2::decode_u8_avx2(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::u8_to_f32(src.add(start), dst.add(start), len - start) };
+            }
+        } else {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples.
+            unsafe { scalar::u8_to_f32(src, dst, len) };
+        }
+    }
+    #[cfg(not(any(target_arch = "aarch64", any(target_arch = "x86", target_arch = "x86_64"))))]
     // SAFETY: the caller guarantees both buffers are valid for `len` samples.
     unsafe {
         scalar::u8_to_f32(src, dst, len)
@@ -71,7 +96,28 @@ unsafe fn decode_u16(src: *const u8, dst: *mut f32, len: usize) {
             unsafe { scalar::u16_to_f32(src.add(start * 2), dst.add(start), len - start) };
         }
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if avx512::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX-512 is available.
+            let start = avx512::decode_u16_avx512(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::u16_to_f32(src.add(start * 2), dst.add(start), len - start) };
+            }
+        } else if avx2::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX2 is available.
+            let start = avx2::decode_u16_avx2(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::u16_to_f32(src.add(start * 2), dst.add(start), len - start) };
+            }
+        } else {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples.
+            unsafe { scalar::u16_to_f32(src, dst, len) };
+        }
+    }
+    #[cfg(not(any(target_arch = "aarch64", any(target_arch = "x86", target_arch = "x86_64"))))]
     // SAFETY: the caller guarantees both buffers are valid for `len` samples.
     unsafe {
         scalar::u16_to_f32(src, dst, len)
@@ -89,7 +135,28 @@ unsafe fn decode_f64(src: *const u8, dst: *mut f32, len: usize) {
             unsafe { scalar::f64_to_f32(src.add(start * 8), dst.add(start), len - start) };
         }
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if avx512::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX-512 is available.
+            let start = avx512::decode_f64_avx512(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::f64_to_f32(src.add(start * 8), dst.add(start), len - start) };
+            }
+        } else if avx2::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX2 is available.
+            let start = avx2::decode_f64_avx2(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::f64_to_f32(src.add(start * 8), dst.add(start), len - start) };
+            }
+        } else {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples.
+            unsafe { scalar::f64_to_f32(src, dst, len) };
+        }
+    }
+    #[cfg(not(any(target_arch = "aarch64", any(target_arch = "x86", target_arch = "x86_64"))))]
     // SAFETY: the caller guarantees both buffers are valid for `len` samples.
     unsafe {
         scalar::f64_to_f32(src, dst, len)
@@ -107,7 +174,28 @@ unsafe fn encode_u8(src: *const f32, dst: *mut u8, len: usize) {
             unsafe { scalar::f32_to_u8(src.add(start), dst.add(start), len - start) };
         }
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if avx512::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX-512 is available.
+            let start = avx512::encode_u8_avx512(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::f32_to_u8(src.add(start), dst.add(start), len - start) };
+            }
+        } else if avx2::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX2 is available.
+            let start = avx2::encode_u8_avx2(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::f32_to_u8(src.add(start), dst.add(start), len - start) };
+            }
+        } else {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples.
+            unsafe { scalar::f32_to_u8(src, dst, len) };
+        }
+    }
+    #[cfg(not(any(target_arch = "aarch64", any(target_arch = "x86", target_arch = "x86_64"))))]
     // SAFETY: the caller guarantees both buffers are valid for `len` samples.
     unsafe {
         scalar::f32_to_u8(src, dst, len)
@@ -125,7 +213,28 @@ unsafe fn encode_u16(src: *const f32, dst: *mut u8, len: usize) {
             unsafe { scalar::f32_to_u16(src.add(start), dst.add(start * 2), len - start) };
         }
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if avx512::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX-512 is available.
+            let start = avx512::encode_u16_avx512(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::f32_to_u16(src.add(start), dst.add(start * 2), len - start) };
+            }
+        } else if avx2::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX2 is available.
+            let start = avx2::encode_u16_avx2(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::f32_to_u16(src.add(start), dst.add(start * 2), len - start) };
+            }
+        } else {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples.
+            unsafe { scalar::f32_to_u16(src, dst, len) };
+        }
+    }
+    #[cfg(not(any(target_arch = "aarch64", any(target_arch = "x86", target_arch = "x86_64"))))]
     // SAFETY: the caller guarantees both buffers are valid for `len` samples.
     unsafe {
         scalar::f32_to_u16(src, dst, len)
@@ -143,7 +252,28 @@ unsafe fn encode_f64(src: *const f32, dst: *mut u8, len: usize) {
             unsafe { scalar::f32_to_f64(src.add(start), dst.add(start * 8), len - start) };
         }
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if avx512::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX-512 is available.
+            let start = avx512::encode_f64_avx512(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::f32_to_f64(src.add(start), dst.add(start * 8), len - start) };
+            }
+        } else if avx2::available() {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples and AVX2 is available.
+            let start = avx2::encode_f64_avx2(src, dst, len);
+            if start < len {
+                // SAFETY: the remaining ranges stay inside both buffers.
+                unsafe { scalar::f32_to_f64(src.add(start), dst.add(start * 8), len - start) };
+            }
+        } else {
+            // SAFETY: the caller guarantees both buffers are valid for `len` samples.
+            unsafe { scalar::f32_to_f64(src, dst, len) };
+        }
+    }
+    #[cfg(not(any(target_arch = "aarch64", any(target_arch = "x86", target_arch = "x86_64"))))]
     // SAFETY: the caller guarantees both buffers are valid for `len` samples.
     unsafe {
         scalar::f32_to_f64(src, dst, len)
@@ -157,7 +287,16 @@ impl Cast<u16> for u8 {
         #[cfg(target_arch = "aarch64")]
         // SAFETY: NEON is available on aarch64 and both slices share the same bounds-checked length.
         let start = unsafe { neon::u8_to_u16(src, dst) };
-        #[cfg(not(target_arch = "aarch64"))]
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        // SAFETY: AVX-512/AVX2 is dispatched only when available and both slices share the same bounds-checked length.
+        let start = if avx512::available() {
+            avx512::u8_to_u16_avx512(src.as_ptr(), dst.as_mut_ptr().cast::<u16>(), src.len())
+        } else if avx2::available() {
+            avx2::u8_to_u16_avx2(src.as_ptr(), dst.as_mut_ptr().cast::<u16>(), src.len())
+        } else {
+            0
+        };
+        #[cfg(not(any(target_arch = "aarch64", any(target_arch = "x86", target_arch = "x86_64"))))]
         let start = 0usize;
         scalar::u8_to_u16(&src[start..], &mut dst[start..]);
     }
@@ -179,7 +318,16 @@ impl Cast<u8> for u16 {
         #[cfg(target_arch = "aarch64")]
         // SAFETY: NEON is available on aarch64 and both slices share the same bounds-checked length.
         let start = unsafe { neon::u16_to_u8(src, dst) };
-        #[cfg(not(target_arch = "aarch64"))]
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        // SAFETY: AVX-512/AVX2 is dispatched only when available and both slices share the same bounds-checked length.
+        let start = if avx512::available() {
+            avx512::u16_to_u8_avx512(src.as_ptr().cast::<u8>(), dst.as_mut_ptr().cast::<u8>(), src.len())
+        } else if avx2::available() {
+            avx2::u16_to_u8_avx2(src.as_ptr().cast::<u8>(), dst.as_mut_ptr().cast::<u8>(), src.len())
+        } else {
+            0
+        };
+        #[cfg(not(any(target_arch = "aarch64", any(target_arch = "x86", target_arch = "x86_64"))))]
         let start = 0usize;
         scalar::u16_to_u8(&src[start..], &mut dst[start..]);
     }

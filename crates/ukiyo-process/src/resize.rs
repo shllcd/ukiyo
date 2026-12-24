@@ -1,3 +1,7 @@
+#[cfg(not(target_arch = "aarch64"))]
+mod avx2;
+#[cfg(not(target_arch = "aarch64"))]
+mod avx512;
 mod cache;
 mod engine;
 mod kernel;

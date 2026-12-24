@@ -6,6 +6,10 @@ use rayon::iter::{IndexedParallelIterator, IntoParallelRefMutIterator, ParallelI
 use rayon::slice::ParallelSliceMut;
 use ukiyo_image::{Dtype, Layout};
 
+#[cfg(not(target_arch = "aarch64"))]
+use super::avx2;
+#[cfg(not(target_arch = "aarch64"))]
+use super::avx512;
 use super::cache::KernelCache;
 use super::kernel::{AxisKernel, KernelKey};
 #[cfg(target_arch = "aarch64")]
@@ -14,6 +18,10 @@ use super::scalar;
 use super::{Error, ResizeAlg, ResizeOptions, should_parallel};
 
 const STRIP_PADDING: usize = 4;
+
+const fn strip_rows<const C: usize>() -> usize {
+    if C == 1 { 8 } else { 4 }
+}
 
 #[derive(Default)]
 struct Scratch {
@@ -87,8 +95,7 @@ impl Engine {
         let need_alpha = options.is_alpha_used && (C == 2 || C == 4);
         match options.algorithm {
             ResizeAlg::Nearest => {
-                // SAFETY: the caller guarantees both plane buffers match their layouts.
-                unsafe { scalar::nearest_plane(src_bytes, src_layout, dst_ptr, dst_layout) };
+                nearest_dispatch(src_bytes, src_layout, dst_ptr, dst_layout);
                 Ok(())
             }
             algorithm @ (ResizeAlg::Convolution(_) | ResizeAlg::Interpolation(_)) => {
@@ -295,7 +302,7 @@ fn vertical_first_u8_fused<const C: usize>(
         let (band_source, band_stride) = if need_alpha { (&premul[..], src_row_len) } else { (source, source_stride) };
         let mut done = 0usize;
         while done < rows {
-            let count = (rows - done).min(4);
+            let count = (rows - done).min(strip_rows::<C>());
             let strip_len = count * strip_stride;
             ensure_len(strip, strip_len, 0.0);
             let strip_slice = &mut strip[..strip_len];
@@ -354,7 +361,7 @@ fn horizontal_first_u8_fused<const C: usize>(
         ensure_len(band, band_len, 0.0);
         let mut sy = source_start;
         while sy < source_end {
-            let count = (source_end - sy).min(4);
+            let count = (source_end - sy).min(strip_rows::<C>());
             let strip_len = count * strip_stride;
             ensure_len(strip, strip_len, 0.0);
             if need_alpha {
@@ -434,6 +441,22 @@ fn prepare_source_f32<const C: usize>(src_layout: Layout, src_bytes: &[u8], dst:
     Ok(())
 }
 
+fn nearest_dispatch(src: &[u8], src_layout: Layout, dst: *mut u8, dst_layout: Layout) {
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: the caller guarantees both plane buffers match their layouts.
+    unsafe {
+        scalar::nearest_plane(src, src_layout, dst, dst_layout)
+    };
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        if avx512::available() {
+            avx512::nearest_plane(src, src_layout, dst, dst_layout);
+        } else {
+            avx2::nearest_plane(src, src_layout, dst, dst_layout);
+        }
+    }
+}
+
 fn alpha_multiply_f32(values: &mut [f32], channels: usize) {
     #[cfg(target_arch = "aarch64")]
     // SAFETY: the slice length is a multiple of the supported channel count and NEON is available.
@@ -441,7 +464,11 @@ fn alpha_multiply_f32(values: &mut [f32], channels: usize) {
         neon::multiply_alpha_f32(values, channels)
     };
     #[cfg(not(target_arch = "aarch64"))]
-    scalar::multiply_alpha_f32(values, channels);
+    if avx512::available() {
+        avx512::multiply_alpha_f32(values, channels);
+    } else {
+        avx2::multiply_alpha_f32(values, channels);
+    }
 }
 
 fn alpha_multiply_u8_rows(src: &[u8], src_stride: usize, dst: &mut [u8], row_len: usize, height: usize, channels: usize) {
@@ -451,7 +478,11 @@ fn alpha_multiply_u8_rows(src: &[u8], src_stride: usize, dst: &mut [u8], row_len
         neon::multiply_alpha_u8_rows(src, src_stride, dst, row_len, height, channels)
     };
     #[cfg(not(target_arch = "aarch64"))]
-    scalar::multiply_alpha_u8_rows(src, src_stride, dst, row_len, height, channels);
+    if avx512::available() {
+        avx512::multiply_alpha_u8_rows(src, src_stride, dst, row_len, height, channels);
+    } else {
+        avx2::multiply_alpha_u8_rows(src, src_stride, dst, row_len, height, channels);
+    }
 }
 
 fn alpha_divide_f32(values: &mut [f32], channels: usize) {
@@ -461,7 +492,11 @@ fn alpha_divide_f32(values: &mut [f32], channels: usize) {
         neon::divide_alpha_f32(values, channels)
     };
     #[cfg(not(target_arch = "aarch64"))]
-    scalar::divide_alpha_f32(values, channels);
+    if avx512::available() {
+        avx512::divide_alpha_f32(values, channels);
+    } else {
+        avx2::divide_alpha_f32(values, channels);
+    }
 }
 
 fn horizontal_dispatch<const C: usize>(
@@ -478,7 +513,11 @@ fn horizontal_dispatch<const C: usize>(
         neon::horizontal_f32::<C>(src, src_stride, dst, rows, dst_width, kernel)
     };
     #[cfg(not(target_arch = "aarch64"))]
-    scalar::horizontal_f32::<C>(src, src_stride, dst, rows, dst_width, kernel);
+    if avx512::available() {
+        avx512::horizontal_f32::<C>(src, src_stride, dst, rows, dst_width, kernel);
+    } else {
+        avx2::horizontal_f32::<C>(src, src_stride, dst, rows, dst_width, kernel);
+    }
 }
 
 fn vertical_dispatch<const C: usize>(src: &[f32], src_stride: usize, dst: &mut [f32], y_start: usize, y_count: usize, kernel: &AxisKernel) {
@@ -500,7 +539,11 @@ fn vertical_dispatch_from<const C: usize>(
         unsafe { neon::vertical_f32::<C>(src, src_stride, dst, y_start, y_count, kernel, source_start) };
     }
     #[cfg(not(target_arch = "aarch64"))]
-    scalar::vertical_f32::<C>(src, src_stride, dst, y_start, y_count, kernel, source_start);
+    if avx512::available() {
+        avx512::vertical_f32::<C>(src, src_stride, dst, y_start, y_count, kernel, source_start);
+    } else {
+        avx2::vertical_f32::<C>(src, src_stride, dst, y_start, y_count, kernel, source_start);
+    }
 }
 
 #[expect(clippy::too_many_arguments, reason = "strip dispatch carries source, destination and kernel parameters")]
@@ -522,7 +565,11 @@ fn horizontal_store_dispatch<const C: usize>(
     #[cfg(not(target_arch = "aarch64"))]
     // SAFETY: source rows contain the required padding and destination rows are valid and disjoint.
     unsafe {
-        scalar::horizontal_store_u8::<C>(src, src_stride, dst, dst_stride, rows, dst_width, kernel, need_alpha);
+        if avx512::available() {
+            avx512::horizontal_store_u8::<C>(src, src_stride, dst, dst_stride, rows, dst_width, kernel, need_alpha);
+        } else {
+            avx2::horizontal_store_u8::<C>(src, src_stride, dst, dst_stride, rows, dst_width, kernel, need_alpha);
+        }
     };
 }
 
@@ -544,7 +591,11 @@ fn vertical_u8_dispatch(
         unsafe { neon::vertical_u8_to_f32(src, src_stride, row_len, dst, dst_stride, y_start, y_count, kernel, source_start) };
     }
     #[cfg(not(target_arch = "aarch64"))]
-    scalar::vertical_u8_to_f32(src, src_stride, row_len, dst, dst_stride, y_start, y_count, kernel, source_start);
+    if avx512::available() {
+        avx512::vertical_u8_to_f32(src, src_stride, row_len, dst, dst_stride, y_start, y_count, kernel, source_start);
+    } else {
+        avx2::vertical_u8_to_f32(src, src_stride, row_len, dst, dst_stride, y_start, y_count, kernel, source_start);
+    }
 }
 
 fn horizontal_pass_f32<const C: usize>(
@@ -634,12 +685,12 @@ fn finish_horizontal<const C: usize>(
     let band = band_rows(dst_height);
     let bands = dst_height.div_ceil(band);
     let process = |scratch: &mut Scratch, band_index: usize| -> Result<(), Error> {
-        ensure_len(&mut scratch.rows, 4 * row_len, 0.0);
+        ensure_len(&mut scratch.rows, strip_rows::<C>() * row_len, 0.0);
         let y0 = band_index * band;
         let rows = (dst_height - y0).min(band);
         let mut done = 0usize;
         while done < rows {
-            let count = (rows - done).min(4);
+            let count = (rows - done).min(strip_rows::<C>());
             let source_start = (y0 + done) * temp_stride;
             let output = &mut scratch.rows[..count * row_len];
             horizontal_dispatch::<C>(&temp[source_start..], temp_stride, output, count, dst_width, kernel);
@@ -680,12 +731,12 @@ fn finish_vertical<const C: usize>(
     let band = band_rows(dst_height);
     let bands = dst_height.div_ceil(band);
     let process = |scratch: &mut Scratch, band_index: usize| -> Result<(), Error> {
-        ensure_len(&mut scratch.rows, 4 * row_len, 0.0);
+        ensure_len(&mut scratch.rows, strip_rows::<C>() * row_len, 0.0);
         let y0 = band_index * band;
         let rows = (dst_height - y0).min(band);
         let mut done = 0usize;
         while done < rows {
-            let count = (rows - done).min(4);
+            let count = (rows - done).min(strip_rows::<C>());
             let output = &mut scratch.rows[..count * row_len];
             vertical_dispatch::<C>(temp, temp_stride, output, y0 + done, count, kernel);
             if need_alpha {

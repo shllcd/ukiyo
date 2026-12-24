@@ -1,3 +1,7 @@
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+mod avx2;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+mod avx512;
 mod flip;
 #[cfg(target_arch = "aarch64")]
 mod neon;
@@ -77,22 +81,47 @@ where
     Image::from_layouts_with_data(storage, layouts)
 }
 
-pub(super) fn reverse_row(src: &[u8], dst: &mut [MaybeUninit<u8>], pixels: usize, pixel_bytes: usize) {
-    debug_assert_eq!(src.len(), pixels * pixel_bytes);
-    debug_assert_eq!(dst.len(), src.len());
+const PARALLEL_MIN_BYTES: usize = 128 * 1024;
+
+pub(super) fn should_parallel(bytes: usize) -> bool {
+    rayon::current_num_threads() > 1 && bytes >= PARALLEL_MIN_BYTES
+}
+
+pub(super) type ReverseRow = fn(&[u8], &mut [MaybeUninit<u8>], usize, usize);
+
+pub(super) fn reverse_row_selector(pixel_bytes: usize) -> ReverseRow {
     #[cfg(target_arch = "aarch64")]
     if pixel_bytes == 3 {
-        // SAFETY: both slices contain `pixels * pixel_bytes` valid bytes and do not alias.
-        unsafe { neon::reverse_pixels_rgb(src.as_ptr(), dst.as_mut_ptr().cast::<u8>(), pixels) };
-        return;
+        return neon::reverse_row_rgb;
     }
     #[cfg(target_arch = "aarch64")]
     if matches!(pixel_bytes, 1 | 2 | 4 | 8 | 16) {
-        // SAFETY: both slices contain `pixels * pixel_bytes` valid bytes and do not alias.
-        let (left, right) = unsafe { neon::reverse_pixels(src.as_ptr(), dst.as_mut_ptr().cast::<u8>(), pixels, pixel_bytes) };
-        scalar::reverse_pixels_range(src, dst, pixel_bytes, left, right);
-        return;
+        return neon::reverse_row;
     }
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    if avx512::available() {
+        if pixel_bytes == 3 {
+            return avx512::reverse_row_rgb;
+        }
+        if matches!(pixel_bytes, 1 | 2 | 4 | 8 | 16) {
+            return avx512::reverse_row;
+        }
+    }
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    if avx2::available() {
+        if pixel_bytes == 3 {
+            return avx2::reverse_row_rgb;
+        }
+        if matches!(pixel_bytes, 1 | 2 | 4 | 8 | 16) {
+            return avx2::reverse_row;
+        }
+    }
+    reverse_row_scalar
+}
+
+fn reverse_row_scalar(src: &[u8], dst: &mut [MaybeUninit<u8>], pixels: usize, pixel_bytes: usize) {
+    debug_assert_eq!(src.len(), pixels * pixel_bytes);
+    debug_assert_eq!(dst.len(), src.len());
     scalar::reverse_pixels_range(src, dst, pixel_bytes, 0, pixels);
 }
 

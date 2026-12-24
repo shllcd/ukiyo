@@ -29,7 +29,7 @@ pub(super) fn horizontal_f32<const C: usize>(
             for (k, &coeff) in coeffs.iter().enumerate() {
                 let offset = (start + k) * C;
                 for (value, &source) in acc[..C].iter_mut().zip(&src_row[offset..offset + C]) {
-                    *value += source * coeff;
+                    *value = source.mul_add(coeff, *value);
                 }
             }
             dst_row[x * C..(x + 1) * C].copy_from_slice(&acc[..C]);
@@ -57,7 +57,7 @@ pub(super) fn vertical_f32<const C: usize>(
         for (x, dst_value) in dst_row.iter_mut().enumerate() {
             let mut acc = 0.0f32;
             for (k, &coeff) in coeffs.iter().enumerate() {
-                acc += src[(start + k) * src_stride + x] * coeff;
+                acc = src[(start + k) * src_stride + x].mul_add(coeff, acc);
             }
             *dst_value = acc;
         }
@@ -163,7 +163,7 @@ pub(super) unsafe fn horizontal_store_u8<const C: usize>(
             for (k, &coeff) in coeffs.iter().enumerate() {
                 let offset = (start + k) * C;
                 for channel in 0..C {
-                    acc[channel] += source_row[offset + channel] * coeff;
+                    acc[channel] = source_row[offset + channel].mul_add(coeff, acc[channel]);
                 }
             }
             if need_alpha && (C == 2 || C == 4) {
@@ -178,8 +178,8 @@ pub(super) unsafe fn horizontal_store_u8<const C: usize>(
                     }
                 }
             }
-            for channel in 0..C {
-                let encoded = (acc[channel] * scale).round().clamp(0.0, scale) as u8;
+            for (channel, value) in acc.iter().enumerate().take(C) {
+                let encoded = (value * scale).round().clamp(0.0, scale) as u8;
                 // SAFETY: `x`, `channel`, and `y` are inside the destination row.
                 unsafe { *destination_row.add(x * C + channel) = encoded };
             }
@@ -206,9 +206,13 @@ pub(super) unsafe fn copy_plane(src: &[u8], src_layout: Layout, dst: *mut u8, ds
 }
 
 #[inline]
-fn nearest_index(index: usize, in_len: usize, out_len: usize) -> usize {
+pub(super) fn nearest_index(index: usize, in_len: usize, out_len: usize) -> usize {
     let scale = in_len as f64 / out_len as f64;
     (((index as f64 + 0.5) * scale) as usize).min(in_len - 1)
+}
+
+pub(super) fn nearest_offsets(in_len: usize, out_len: usize) -> Vec<usize> {
+    (0..out_len).map(|index| nearest_index(index, in_len, out_len)).collect()
 }
 
 unsafe fn nearest_copy<const N: usize>(
@@ -250,10 +254,7 @@ pub(super) unsafe fn nearest_plane(src: &[u8], src_layout: Layout, dst: *mut u8,
     let pixel_bytes = src_layout.row_bytes() / src_width;
     let src_stride = src_layout.stride_bytes();
     let dst_stride = dst_layout.stride_bytes();
-    let mut x_offsets = vec![0usize; width];
-    for (x, offset) in x_offsets.iter_mut().enumerate() {
-        *offset = nearest_index(x, src_width, width) * pixel_bytes;
-    }
+    let x_offsets: Vec<usize> = nearest_offsets(src_width, width).into_iter().map(|offset| offset * pixel_bytes).collect();
     match pixel_bytes {
         1 => unsafe { nearest_copy::<1>(src, src_stride, src_height, dst, dst_stride, height, &x_offsets) },
         2 => unsafe { nearest_copy::<2>(src, src_stride, src_height, dst, dst_stride, height, &x_offsets) },

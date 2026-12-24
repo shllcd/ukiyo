@@ -1,4 +1,5 @@
 use std::arch::aarch64::*;
+use std::mem::MaybeUninit;
 use std::ptr;
 
 use super::{DestinationPlane, Rotation, SourcePlane, scalar};
@@ -422,4 +423,20 @@ pub(super) unsafe fn rotate_rgb(source: SourcePlane<'_>, destination: &mut Desti
         }
     }
     rotate_edges(source, destination, full_w, full_h, is_clockwise);
+}
+
+pub(super) fn reverse_row(src: &[u8], dst: &mut [MaybeUninit<u8>], pixels: usize, pixel_bytes: usize) {
+    debug_assert_eq!(src.len(), pixels * pixel_bytes);
+    debug_assert_eq!(dst.len(), src.len());
+    // SAFETY: both slices contain `pixels * pixel_bytes` valid bytes and do not alias.
+    let (left, right) = unsafe { reverse_pixels(src.as_ptr(), dst.as_mut_ptr().cast::<u8>(), pixels, pixel_bytes) };
+    scalar::reverse_pixels_range(src, dst, pixel_bytes, left, right);
+}
+
+pub(super) fn reverse_row_rgb(src: &[u8], dst: &mut [MaybeUninit<u8>], pixels: usize, pixel_bytes: usize) {
+    debug_assert_eq!(pixel_bytes, 3);
+    debug_assert_eq!(src.len(), pixels * 3);
+    debug_assert_eq!(dst.len(), src.len());
+    // SAFETY: both slices contain `pixels * 3` valid bytes and do not alias.
+    unsafe { reverse_pixels_rgb(src.as_ptr(), dst.as_mut_ptr().cast::<u8>(), pixels) };
 }

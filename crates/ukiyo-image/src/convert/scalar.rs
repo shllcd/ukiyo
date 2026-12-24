@@ -77,7 +77,7 @@ pub(super) unsafe fn u8_to_f32(src: *const u8, dst: *mut f32, len: usize) {
     for index in 0..len {
         // SAFETY: the caller guarantees `src` and `dst` are valid for `len` samples.
         let value = unsafe { *src.add(index) };
-        let scale = 1.0 / Dtype::U8.full_scale() as f32;
+        let scale = (1.0 / Dtype::U8.full_scale()) as f32;
         // SAFETY: `index < len`.
         unsafe { *dst.add(index) = f32::from(value) * scale };
     }
