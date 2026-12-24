@@ -55,36 +55,8 @@ jobs:
           date: ${{ needs.prepare.outputs.date }}
           write-manifest: true
       - uses: shllcd/actions/setup-rust@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
-      - name: Install codec libraries
-        run: |
-          brew install jpeg-turbo meson ninja nasm cmake pkgconf
-          echo "PKG_CONFIG_PATH=$(brew --prefix jpeg-turbo)/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
-      - name: Install libjxl
-        run: |
-          set -euo pipefail
-          git clone --depth 1 --branch v0.13.0 https://github.com/libjxl/libjxl.git "$RUNNER_TEMP/libjxl-src"
-          git -C "$RUNNER_TEMP/libjxl-src" submodule update --init --depth 1 third_party/brotli third_party/highway third_party/skcms
-          cmake -S "$RUNNER_TEMP/libjxl-src" -B "$RUNNER_TEMP/libjxl-build" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/libjxl" \
-            -DCMAKE_INSTALL_LIBDIR=lib \
-            -DBUILD_TESTING=OFF \
-            -DJPEGXL_ENABLE_TOOLS=OFF \
-            -DJPEGXL_ENABLE_DEVTOOLS=OFF \
-            -DJPEGXL_ENABLE_BENCHMARK=OFF \
-            -DJPEGXL_ENABLE_EXAMPLES=OFF \
-            -DJPEGXL_ENABLE_MANPAGES=OFF \
-            -DJPEGXL_ENABLE_DOXYGEN=OFF \
-            -DJPEGXL_ENABLE_JNI=OFF \
-            -DJPEGXL_ENABLE_SJPEG=OFF \
-            -DJPEGXL_ENABLE_OPENEXR=OFF
-          cmake --build "$RUNNER_TEMP/libjxl-build" --parallel
-          cmake --install "$RUNNER_TEMP/libjxl-build"
-          {
-            echo "PKG_CONFIG_PATH=$RUNNER_TEMP/libjxl/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-            echo "LD_LIBRARY_PATH=$RUNNER_TEMP/libjxl/lib:${LD_LIBRARY_PATH:-}"
-            echo "DYLD_LIBRARY_PATH=$RUNNER_TEMP/libjxl/lib:${DYLD_LIBRARY_PATH:-}"
-          } >> "$GITHUB_ENV"
+      - name: Install codec build tools
+        run: brew install meson ninja nasm cmake pkgconf
       - uses: shllcd/actions/publish-crates@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
         with:
           packages: ukiyo-image,ukiyo-process,ukiyo-codec,ukiyo-rs
@@ -119,38 +91,10 @@ jobs:
           write-manifest: true
       - uses: shllcd/actions/setup-rust@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
         with:
-          apt: cmake meson ninja-build nasm pkg-config libturbojpeg0-dev
-      - name: Install codec libraries
+          apt: cmake meson ninja-build nasm pkg-config
+      - name: Install codec build tools
         if: runner.os == 'macOS'
-        run: |
-          brew install jpeg-turbo meson ninja nasm cmake pkgconf
-          echo "PKG_CONFIG_PATH=$(brew --prefix jpeg-turbo)/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
-      - name: Install libjxl
-        run: |
-          set -euo pipefail
-          git clone --depth 1 --branch v0.13.0 https://github.com/libjxl/libjxl.git "$RUNNER_TEMP/libjxl-src"
-          git -C "$RUNNER_TEMP/libjxl-src" submodule update --init --depth 1 third_party/brotli third_party/highway third_party/skcms
-          cmake -S "$RUNNER_TEMP/libjxl-src" -B "$RUNNER_TEMP/libjxl-build" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/libjxl" \
-            -DCMAKE_INSTALL_LIBDIR=lib \
-            -DBUILD_TESTING=OFF \
-            -DJPEGXL_ENABLE_TOOLS=OFF \
-            -DJPEGXL_ENABLE_DEVTOOLS=OFF \
-            -DJPEGXL_ENABLE_BENCHMARK=OFF \
-            -DJPEGXL_ENABLE_EXAMPLES=OFF \
-            -DJPEGXL_ENABLE_MANPAGES=OFF \
-            -DJPEGXL_ENABLE_DOXYGEN=OFF \
-            -DJPEGXL_ENABLE_JNI=OFF \
-            -DJPEGXL_ENABLE_SJPEG=OFF \
-            -DJPEGXL_ENABLE_OPENEXR=OFF
-          cmake --build "$RUNNER_TEMP/libjxl-build" --parallel
-          cmake --install "$RUNNER_TEMP/libjxl-build"
-          {
-            echo "PKG_CONFIG_PATH=$RUNNER_TEMP/libjxl/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-            echo "LD_LIBRARY_PATH=$RUNNER_TEMP/libjxl/lib:${LD_LIBRARY_PATH:-}"
-            echo "DYLD_LIBRARY_PATH=$RUNNER_TEMP/libjxl/lib:${DYLD_LIBRARY_PATH:-}"
-          } >> "$GITHUB_ENV"
+        run: brew install meson ninja nasm cmake pkgconf
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Build wheels
         run: |

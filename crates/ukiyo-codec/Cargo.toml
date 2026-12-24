@@ -25,6 +25,7 @@ default = [
     "raw",
     "tga",
     "tiff",
+    "vendored",
     "webp",
 ]
 avif = ["dep:libavif-sys"]
@@ -43,6 +44,7 @@ qoi = ["dep:image", "image/qoi"]
 raw = ["dep:libloading"]
 tga = ["dep:image", "image/tga"]
 tiff = ["dep:image", "image/tiff"]
+vendored = ["jpegxl-rs?/vendored", "turbojpeg?/cmake"]
 webp = ["dep:webp", "dep:libwebp-sys"]
 
 [dependencies]
