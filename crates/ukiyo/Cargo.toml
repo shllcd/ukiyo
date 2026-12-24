@@ -1,0 +1,19 @@
+[package]
+name = "ukiyo-rs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = true
+license.workspace = true
+description = "Decode, encode, resize and transform images"
+
+[lib]
+name = "ukiyo"
+
+[dependencies]
+ukiyo-codec.workspace = true
+ukiyo-image.workspace = true
+ukiyo-process.workspace = true
+
+[lints]
+workspace = true

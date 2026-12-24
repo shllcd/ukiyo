@@ -1,0 +1,32 @@
+[package]
+name = "ukiyo-py"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ukiyo_py"
+crate-type = ["cdylib", "rlib"]
+test = false
+
+[[bin]]
+name = "stub_gen"
+path = "src/bin/stub_gen.rs"
+required-features = ["stub-gen"]
+
+[features]
+stub-gen = ["dep:pyo3-stub-gen"]
+
+[dependencies]
+numpy.workspace = true
+pyo3.workspace = true
+pyo3-stub-gen = { workspace = true, optional = true }
+pyo3-stub-gen-derive.workspace = true
+ukiyo-rs.workspace = true
+
+[build-dependencies]
+pyo3-build-config.workspace = true
+
+[lints]
+workspace = true

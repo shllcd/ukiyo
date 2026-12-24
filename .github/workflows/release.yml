@@ -1,0 +1,215 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build without publishing
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      date: ${{ steps.version.outputs.date }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        uses: shllcd/actions/prepare-release@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
+        with:
+          source: changelog
+          require-default-branch: true
+
+  crates:
+    name: Publish crates
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    runs-on: macos-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        uses: shllcd/actions/prepare-release@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
+        with:
+          version: ${{ needs.prepare.outputs.version }}
+          date: ${{ needs.prepare.outputs.date }}
+          write-manifest: true
+      - uses: shllcd/actions/setup-rust@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
+      - name: Install codec libraries
+        run: |
+          brew install jpeg-turbo meson ninja nasm cmake pkgconf
+          echo "PKG_CONFIG_PATH=$(brew --prefix jpeg-turbo)/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
+      - name: Install libjxl
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v0.13.0 https://github.com/libjxl/libjxl.git "$RUNNER_TEMP/libjxl-src"
+          git -C "$RUNNER_TEMP/libjxl-src" submodule update --init --depth 1 third_party/brotli third_party/highway third_party/skcms
+          cmake -S "$RUNNER_TEMP/libjxl-src" -B "$RUNNER_TEMP/libjxl-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/libjxl" \
+            -DCMAKE_INSTALL_LIBDIR=lib \
+            -DBUILD_TESTING=OFF \
+            -DJPEGXL_ENABLE_TOOLS=OFF \
+            -DJPEGXL_ENABLE_DEVTOOLS=OFF \
+            -DJPEGXL_ENABLE_BENCHMARK=OFF \
+            -DJPEGXL_ENABLE_EXAMPLES=OFF \
+            -DJPEGXL_ENABLE_MANPAGES=OFF \
+            -DJPEGXL_ENABLE_DOXYGEN=OFF \
+            -DJPEGXL_ENABLE_JNI=OFF \
+            -DJPEGXL_ENABLE_SJPEG=OFF \
+            -DJPEGXL_ENABLE_OPENEXR=OFF
+          cmake --build "$RUNNER_TEMP/libjxl-build" --parallel
+          cmake --install "$RUNNER_TEMP/libjxl-build"
+          {
+            echo "PKG_CONFIG_PATH=$RUNNER_TEMP/libjxl/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+            echo "LD_LIBRARY_PATH=$RUNNER_TEMP/libjxl/lib:${LD_LIBRARY_PATH:-}"
+            echo "DYLD_LIBRARY_PATH=$RUNNER_TEMP/libjxl/lib:${DYLD_LIBRARY_PATH:-}"
+          } >> "$GITHUB_ENV"
+      - uses: shllcd/actions/publish-crates@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
+        with:
+          packages: ukiyo-image,ukiyo-process,ukiyo-codec,ukiyo-rs
+          version: ${{ needs.prepare.outputs.version }}
+          args: --locked --allow-dirty
+
+  wheels:
+    name: Wheels ${{ matrix.target }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        uses: shllcd/actions/prepare-release@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
+        with:
+          version: ${{ needs.prepare.outputs.version }}
+          date: ${{ needs.prepare.outputs.date }}
+          write-manifest: true
+      - uses: shllcd/actions/setup-rust@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
+        with:
+          apt: cmake meson ninja-build nasm pkg-config libturbojpeg0-dev
+      - name: Install codec libraries
+        if: runner.os == 'macOS'
+        run: |
+          brew install jpeg-turbo meson ninja nasm cmake pkgconf
+          echo "PKG_CONFIG_PATH=$(brew --prefix jpeg-turbo)/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
+      - name: Install libjxl
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v0.13.0 https://github.com/libjxl/libjxl.git "$RUNNER_TEMP/libjxl-src"
+          git -C "$RUNNER_TEMP/libjxl-src" submodule update --init --depth 1 third_party/brotli third_party/highway third_party/skcms
+          cmake -S "$RUNNER_TEMP/libjxl-src" -B "$RUNNER_TEMP/libjxl-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/libjxl" \
+            -DCMAKE_INSTALL_LIBDIR=lib \
+            -DBUILD_TESTING=OFF \
+            -DJPEGXL_ENABLE_TOOLS=OFF \
+            -DJPEGXL_ENABLE_DEVTOOLS=OFF \
+            -DJPEGXL_ENABLE_BENCHMARK=OFF \
+            -DJPEGXL_ENABLE_EXAMPLES=OFF \
+            -DJPEGXL_ENABLE_MANPAGES=OFF \
+            -DJPEGXL_ENABLE_DOXYGEN=OFF \
+            -DJPEGXL_ENABLE_JNI=OFF \
+            -DJPEGXL_ENABLE_SJPEG=OFF \
+            -DJPEGXL_ENABLE_OPENEXR=OFF
+          cmake --build "$RUNNER_TEMP/libjxl-build" --parallel
+          cmake --install "$RUNNER_TEMP/libjxl-build"
+          {
+            echo "PKG_CONFIG_PATH=$RUNNER_TEMP/libjxl/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+            echo "LD_LIBRARY_PATH=$RUNNER_TEMP/libjxl/lib:${LD_LIBRARY_PATH:-}"
+            echo "DYLD_LIBRARY_PATH=$RUNNER_TEMP/libjxl/lib:${DYLD_LIBRARY_PATH:-}"
+          } >> "$GITHUB_ENV"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Build wheels
+        run: |
+          set -euo pipefail
+          uv python install 3.10 3.11 3.12 3.13 3.14
+          for version in 3.10 3.11 3.12 3.13 3.14; do
+            uvx --from 'maturin>=1.11,<2.0' maturin build \
+              --release --locked \
+              -m crates/ukiyo-py/Cargo.toml \
+              -i "$(uv python find "$version")" \
+              -o dist
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheels-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  pypi:
+    name: Publish PyPI
+    needs: [prepare, wheels]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wheels-*
+          path: dist
+          merge-multiple: true
+      - uses: shllcd/actions/publish-pypi@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
+        with:
+          packages-dir: dist
+          dry-run: ${{ inputs.dry_run }}
+
+  release:
+    name: Release
+    needs: [prepare, crates, pypi]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: version
+        uses: shllcd/actions/prepare-release@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
+        with:
+          source: changelog
+          date: ${{ needs.prepare.outputs.date }}
+          write-manifest: true
+          write-changelog: true
+      - uses: shllcd/actions/publish-release@b90c97b21e20cc2f8a9ee5dfd1233c467d7d4eee
+        with:
+          tag: ${{ needs.prepare.outputs.tag }}
+          notes: ${{ steps.version.outputs.notes }}
+          paths: ${{ steps.version.outputs.changed-files }}
+          files: ''

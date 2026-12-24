@@ -1,0 +1,62 @@
+[package]
+name = "ukiyo-codec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = true
+license.workspace = true
+description = "Encode and decode images"
+
+[features]
+default = [
+    "avif",
+    "bmp",
+    "farbfeld",
+    "gif",
+    "hdr",
+    "heif",
+    "ico",
+    "jpeg",
+    "jxl",
+    "openexr",
+    "png",
+    "pnm",
+    "qoi",
+    "raw",
+    "tga",
+    "tiff",
+    "webp",
+]
+avif = ["dep:libavif-sys"]
+bmp = ["dep:image", "image/bmp"]
+farbfeld = ["dep:image", "image/ff"]
+gif = ["dep:image", "image/gif"]
+hdr = ["dep:image", "image/hdr"]
+heif = ["dep:libloading"]
+ico = ["dep:image", "image/ico"]
+jpeg = ["dep:turbojpeg"]
+jxl = ["dep:jpegxl-rs"]
+openexr = ["dep:image", "image/exr"]
+png = ["dep:png"]
+pnm = ["dep:image", "image/pnm"]
+qoi = ["dep:image", "image/qoi"]
+raw = ["dep:libloading"]
+tga = ["dep:image", "image/tga"]
+tiff = ["dep:image", "image/tiff"]
+webp = ["dep:webp", "dep:libwebp-sys"]
+
+[dependencies]
+bytemuck.workspace = true
+image = { workspace = true, optional = true }
+jpegxl-rs = { workspace = true, optional = true }
+libavif-sys = { workspace = true, optional = true }
+libloading = { workspace = true, optional = true }
+libwebp-sys = { workspace = true, optional = true }
+png = { workspace = true, optional = true }
+thiserror.workspace = true
+turbojpeg = { workspace = true, optional = true }
+ukiyo-image.workspace = true
+webp = { workspace = true, optional = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "ukiyo-process"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = true
+license.workspace = true
+description = "Resize, flip and rotate images"
+
+[dependencies]
+rayon.workspace = true
+thiserror.workspace = true
+ukiyo-image.workspace = true
+
+[lints]
+workspace = true

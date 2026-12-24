@@ -1,0 +1,16 @@
+[package]
+name = "ukiyo-image"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = true
+license.workspace = true
+description = "Low-level image representation and core types"
+
+[dependencies]
+bytemuck.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
