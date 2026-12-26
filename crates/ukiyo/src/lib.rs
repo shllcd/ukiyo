@@ -15,7 +15,9 @@ pub use ukiyo_codec::{
 pub use ukiyo_image as image;
 pub use ukiyo_image::{Animation, Frame, Repeat};
 pub use ukiyo_process::Filter as ResizeFilter;
-pub use ukiyo_process::{Flip, ResizeAlg, ResizeError, ResizeOptions, Resizer, Rotation, flip, resize, rotate};
+pub use ukiyo_process::{
+    Flip, Rect, ResizeAlg, ResizeError, ResizeOptions, Resizer, Rotation, crop, crop_into, flip, resize, rotate, subview,
+};
 
 pub fn read_from_file(path: impl AsRef<Path>) -> Result<Image, Error> {
     ukiyo_codec::decode(&read(path)?)

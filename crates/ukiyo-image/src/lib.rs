@@ -48,4 +48,12 @@ pub enum Error {
     ZeroFrames,
     #[error("frame {index} layout does not match the first frame")]
     FrameLayoutMismatch { index: usize },
+    #[error("crop window ({left}, {top}, {right}, {bottom}) is empty or inverted")]
+    InvalidRegion { left: u32, top: u32, right: u32, bottom: u32 },
+    #[error("crop window ({left}, {top}, {right}, {bottom}) does not fit inside {width}x{height}")]
+    RegionOutOfBounds { left: u32, top: u32, right: u32, bottom: u32, width: u32, height: u32 },
+    #[error("expected {expected} planes, found {found} planes")]
+    PlaneCountMismatch { expected: usize, found: usize },
+    #[error("plane {index} layout does not match the destination")]
+    PlaneLayoutMismatch { index: usize },
 }

@@ -10,7 +10,7 @@ use pyo3::exceptions::{PyMemoryError, PyOSError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use ukiyo::image::{Dtype, Error as ImageError, Image as CoreImage, ImageView, Layout, Sample};
-use ukiyo::{EncodeOptions, Error as UkiyoError, Flip, ImageFormat, Resizer, Rotation};
+use ukiyo::{EncodeOptions, Error as UkiyoError, Flip, ImageFormat, Rect, Resizer, Rotation};
 
 use crate::py_dtype::PyDtype;
 use crate::py_encode::PyEncode;
@@ -301,6 +301,17 @@ impl PyImage {
                 self.resize_with(py, &mut resizer, width, height, options)
             }
         }
+    }
+
+    fn crop(&self, py: Python<'_>, left: u32, top: u32, width: u32, height: u32) -> PyResult<Self> {
+        let right = left.checked_add(width).ok_or(ImageError::Overflow).map_err(image_error)?;
+        let bottom = top.checked_add(height).ok_or(ImageError::Overflow).map_err(image_error)?;
+        let rect = Rect::new(left, top, right, bottom).map_err(image_error)?;
+        let image = match &self.storage {
+            Storage::Owned(image) => py.detach(|| ukiyo::crop(&image.as_view(), rect)).map_err(image_error)?,
+            Storage::Borrowed(_) => self.storage.with_view(|view| ukiyo::crop(&view, rect).map_err(image_error))?,
+        };
+        Ok(Self::from_owned(image))
     }
 
     fn hflip(&self, py: Python<'_>) -> PyResult<Self> {

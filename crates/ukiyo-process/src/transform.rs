@@ -56,7 +56,7 @@ pub(super) fn pixel_bytes(layout: Layout) -> usize {
 pub(super) fn build_output<T: Sample>(
     view: &ImageView<'_>,
     layouts: &[Layout],
-    mut write: impl FnMut(Layout, &[u8], &mut [MaybeUninit<u8>], Layout),
+    mut write: impl FnMut(Layout, &[u8], &mut [MaybeUninit<u8>], Layout) -> Result<(), Error>,
 ) -> Result<Image, Error>
 where
     Vec<T>: Into<ImageData>,
@@ -74,7 +74,7 @@ where
         let len = destination_layout.required_bytes();
         // SAFETY: `offset..offset + len` is inside the reserved capacity and each plane is exposed once and fully written.
         let destination = unsafe { slice::from_raw_parts_mut(base.add(offset).cast::<MaybeUninit<u8>>(), len) };
-        write(source_layout, source, destination, destination_layout);
+        write(source_layout, source, destination, destination_layout)?;
     }
     // SAFETY: every byte of every plane was initialized by `write`.
     unsafe { storage.set_len(total_samples) };

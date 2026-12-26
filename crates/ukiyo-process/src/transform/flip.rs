@@ -26,6 +26,7 @@ where
     }
     build_output::<T>(view, &layouts, |source_layout, source, destination, destination_layout| {
         apply_plane(source_layout, source, destination, destination_layout, flip);
+        Ok(())
     })
 }
 

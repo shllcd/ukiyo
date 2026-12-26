@@ -35,6 +35,7 @@ where
 {
     build_output::<T>(view, layouts, |source_layout, source, destination, destination_layout| {
         rotate_plane(source_layout, source, destination, destination_layout, rotation);
+        Ok(())
     })
 }
 
