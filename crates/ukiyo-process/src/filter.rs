@@ -8,6 +8,7 @@ pub enum Filter {
     CatmullRom,
     Mitchell,
     Gaussian,
+    Spline16,
     Lanczos3,
 }
 
@@ -20,6 +21,7 @@ impl Filter {
             Self::CatmullRom => 2.0,
             Self::Mitchell => 2.0,
             Self::Gaussian => 3.0,
+            Self::Spline16 => 2.0,
             Self::Lanczos3 => 3.0,
         }
     }
@@ -32,6 +34,7 @@ impl Filter {
             Self::CatmullRom => catmull_rom_filter(x),
             Self::Mitchell => mitchell_filter(x),
             Self::Gaussian => gaussian_filter(x),
+            Self::Spline16 => spline16_filter(x),
             Self::Lanczos3 => lanczos3_filter(x),
         }
     }
@@ -96,6 +99,17 @@ fn sinc_filter(x: f64) -> f64 {
     } else {
         let value = x * PI;
         value.sin() / value
+    }
+}
+
+fn spline16_filter(x: f64) -> f64 {
+    let x = x.abs();
+    if x < 1.0 {
+        ((x - 9.0 / 5.0) * x - 1.0 / 5.0) * x + 1.0
+    } else if x < 2.0 {
+        ((-1.0 / 3.0 * (x - 1.0) + 4.0 / 5.0) * (x - 1.0) - 7.0 / 15.0) * (x - 1.0)
+    } else {
+        0.0
     }
 }
 

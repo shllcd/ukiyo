@@ -32,6 +32,7 @@ pub enum PyResizeFilter {
     CatmullRom,
     Mitchell,
     Gaussian,
+    Spline16,
     Lanczos3,
 }
 
@@ -44,6 +45,7 @@ impl From<PyResizeFilter> for ResizeFilter {
             PyResizeFilter::CatmullRom => Self::CatmullRom,
             PyResizeFilter::Mitchell => Self::Mitchell,
             PyResizeFilter::Gaussian => Self::Gaussian,
+            PyResizeFilter::Spline16 => Self::Spline16,
             PyResizeFilter::Lanczos3 => Self::Lanczos3,
         }
     }
