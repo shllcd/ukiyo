@@ -20,7 +20,7 @@ The workspace default is `publish = false`; a public library overrides it.
 
 ## Code
 
-- No comments. `///`/`//!` only in public libraries. `//` only for facts the code cannot
+- No comments. `//` only for facts the code cannot
   express, `unsafe` safety justification, or ported-code license headers.
 - `unsafe` is allowed where it avoids a measurable cost (zero-init, copies, bounds checks in
   hot paths) or at an FFI boundary; keep the block minimal and justify its invariants with a
